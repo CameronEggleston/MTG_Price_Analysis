@@ -30,8 +30,24 @@ A full load downloads about 175 MB, takes a couple of minutes, and builds a data
 | `raw_price_points` | Series per day: `(series_id, date, price)` |
 | `raw_prices` (view) | The two price tables joined into one long table |
 | `load_runs` | Run of the loader, with the MTGJSON build and rows added |
+| `edhrec_rank_history` | Card × MTGJSON build: the card's EDHREC rank (Commander popularity; 1 = most played) and saltiness |
 
 Only Card Kingdom publishes buylist prices; the other vendors have retail prices only.
+
+#### Commander popularity over time
+
+MTGJSON includes each card's [EDHREC](https://edhrec.com) rank: how often it's played in Commander, where 1 is the most played (Sol Ring). `raw_cards` only holds the latest ranks, so every full load also saves them to `edhrec_rank_history`, dated by the MTGJSON build. Loading the same build twice adds nothing, and `--today` doesn't touch it.
+
+To build up a history, run a full load (`python load_mtgjson.py`) about once a week. Ranks then change from one snapshot to the next:
+
+```sql
+SELECT name, snapshot_date, edhrec_rank
+FROM edhrec_rank_history
+WHERE name = 'The Chain Veil'
+ORDER BY snapshot_date;
+```
+
+The ranks come through MTGJSON rather than from EDHREC directly: EDHREC's [terms](https://edhrec.com/terms) don't allow automated requests to its site.
 
 ## Tournament results
 

@@ -17,6 +17,11 @@ raw_prices (view)
 load_runs
     One row per run: when it ran, which MTGJSON build it loaded and how many
     rows it added.
+edhrec_rank_history
+    One row per card per MTGJSON build: the card's EDHREC rank (how popular it
+    is in Commander; 1 is the most played) and saltiness. raw_cards only holds
+    the latest ranks, so this table keeps a snapshot from every full load;
+    loading the same build twice adds nothing.
 
 Prices are split into series + points because there are tens of millions of
 daily prices: repeating the uuid, vendor, price type and finish on every row
@@ -33,6 +38,8 @@ Usage
     python load_mtgjson.py --today             # append just the latest day of prices
     python load_mtgjson.py --providers all     # every vendor, not just the defaults
     python load_mtgjson.py --skip-download     # reuse the files already in data/raw
+
+Run a full load weekly to build up EDHREC rank history; --today only adds prices.
 
 Data: MTGJSON (https://mtgjson.com).
 """
@@ -155,6 +162,15 @@ CREATE TABLE IF NOT EXISTS load_runs (
     points_added   INTEGER,
     points_seen    INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS edhrec_rank_history (
+    snapshot_date    TEXT NOT NULL,      -- date of the MTGJSON build the ranks came from
+    name             TEXT NOT NULL,      -- card name, as in raw_cards.name
+    edhrec_rank      INTEGER,            -- Commander popularity rank; 1 = most played
+    edhrec_saltiness REAL,               -- how much players dislike facing the card
+    mtgjson_version  TEXT,
+    PRIMARY KEY (snapshot_date, name)
+) WITHOUT ROWID;
 """
 
 
@@ -167,8 +183,10 @@ def connect(db_path: Path) -> sqlite3.Connection:
     return con
 
 
-def load_card_tables(con: sqlite3.Connection, printings_xz: Path) -> None:
-    """Replace raw_cards, raw_sets and raw_card_legalities with the latest copy."""
+def load_card_tables(con: sqlite3.Connection, printings_xz: Path) -> int:
+    """Replace raw_cards, raw_sets and raw_card_legalities with the latest copy,
+    and add this build's EDHREC ranks to edhrec_rank_history. Returns the
+    number of rank rows added."""
     unpacked = printings_xz.with_suffix("")   # AllPrintings.sqlite
     print("  unpacking card database ...", flush=True)
     with lzma.open(printings_xz, "rb") as src, open(unpacked, "wb") as out:
@@ -183,9 +201,29 @@ def load_card_tables(con: sqlite3.Connection, printings_xz: Path) -> None:
                 print(f"  {target}: {count:,} rows")
             con.execute("CREATE INDEX IF NOT EXISTS raw_cards_uuid ON raw_cards (uuid)")
             con.execute("CREATE INDEX IF NOT EXISTS raw_card_legalities_uuid ON raw_card_legalities (uuid)")
+            ranks_added = snapshot_edhrec_ranks(con)
         con.execute("DETACH DATABASE src")
     finally:
         unpacked.unlink(missing_ok=True)   # ~700 MB; the .xz stays as the cached copy
+    return ranks_added
+
+
+def snapshot_edhrec_ranks(con: sqlite3.Connection) -> int:
+    """Copy each card's EDHREC rank and saltiness from the freshly loaded
+    raw_cards into edhrec_rank_history, dated by the MTGJSON build (from the
+    attached AllPrintings database's meta table)."""
+    build_date, version = con.execute("SELECT date, version FROM src.meta").fetchone()
+    before = con.total_changes
+    # A card's printings share one rank; MIN/MAX just collapse them to one row per name.
+    con.execute("""
+        INSERT OR IGNORE INTO edhrec_rank_history
+        SELECT ?, name, MIN(edhrecRank), MAX(edhrecSaltiness), ?
+        FROM raw_cards
+        WHERE edhrecRank IS NOT NULL OR edhrecSaltiness IS NOT NULL
+        GROUP BY name""", (build_date, version))
+    added = con.total_changes - before
+    print(f"  edhrec_rank_history: {added:,} ranks added for {build_date}")
+    return added
 
 
 def open_prices(path: Path):

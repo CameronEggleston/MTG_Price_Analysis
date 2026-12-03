@@ -307,3 +307,17 @@ def test_request_cap_is_not_a_failure(tmp_path):
                                fetcher=fetcher, log=lambda *a: None)
     assert result["stopped"] == "reached --max-requests (8)" and not result["failed"]
     assert result["requests"] == 8
+
+
+def test_reading_the_database_does_not_block_the_collector(tmp_path):
+    db = tmp_path / "mtg.db"
+    collector.connect(db).close()
+    reader = sqlite3.connect(db)
+    reader.execute("BEGIN")
+    reader.execute("SELECT COUNT(*) FROM raw_decks").fetchall()   # an open read, like a long query or Tableau
+    try:
+        result = run(tmp_path, FakeTransport(fake_site()))
+    finally:
+        reader.close()
+    assert result["stopped"] is None and result["decks_added"] == 7
+    assert query(db, "PRAGMA journal_mode") == [("wal",)]

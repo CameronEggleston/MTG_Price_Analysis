@@ -344,9 +344,15 @@ CARD_NAME_KEYS = """
     UNION SELECT uuid, replace(name, ' // ', '/') FROM raw_cards WHERE name LIKE '% // %'"""
 
 
+LOCK_WAIT = 300   # seconds to wait if another program (e.g. load_mtgjson.py) is writing
+
+
 def connect(db_path: Path) -> sqlite3.Connection:
+    """Open the database in WAL mode, so reading it (queries, Tableau) never
+    blocks the collector, and wait for other writers rather than failing."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(db_path)
+    con = sqlite3.connect(db_path, timeout=LOCK_WAIT)
+    con.execute("PRAGMA journal_mode = WAL")
     con.executescript(SCHEMA)
     return con
 

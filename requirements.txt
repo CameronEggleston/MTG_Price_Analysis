@@ -1,0 +1,2 @@
+ijson>=3.2      # streams MTGJSON's large price file without loading it all into memory
+pytest>=7       # tests only

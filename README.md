@@ -33,10 +33,56 @@ A full load downloads about 175 MB, takes a couple of minutes, and builds a data
 
 Only Card Kingdom publishes buylist prices; the other vendors have retail prices only.
 
-### Tests
+## Tournament results
+
+`collect_mtgtop8.py` collects which decks placed in recent tournaments, and the cards in each deck, from [MTGTop8](https://www.mtgtop8.com). That makes it possible to compare a card's price with how often it shows up in winning decks. It writes to the same `data/mtg.db`, so run `load_mtgjson.py` first.
+
+```bash
+python collect_mtgtop8.py --dry-run   # list the tournaments and estimate the requests
+python collect_mtgtop8.py             # collect them
+```
+
+By default it collects Modern tournaments of 2 stars or more on MTGTop8's 1–3 star scale (Challenges, qualifiers and bigger), the top 8 decks of each, from the first day of the price data to today. That is about 240 tournaments and 2,000 requests, which takes about 3 hours: run it once and leave it. If it stops partway, run it again; it carries on from where it got to.
+
+### Collecting politely
+
+MTGTop8 is a free, fan-run site, so the collector keeps its footprint small:
+
+- It follows the site's [robots.txt](https://www.mtgtop8.com/robots.txt): one request every 5 seconds at most, one at a time, and never the pages it disallows. `--delay` can slow it down but not speed it up.
+- Every page is saved under `data/raw/mtgtop8` and never requested again, so reruns cost the site nothing.
+- Decklists come from the site's plain-text export, not the full deck pages.
+- Players' names are not stored.
+- If the site refuses a request (403), or keeps returning errors, it stops.
+- Only derived statistics from this data are published in this repository, not the collected decklists.
+
+| Option | What it does |
+| --- | --- |
+| `--format` | MTGTop8 format code: `MO` (Modern, the default), `PI`, `ST`, `LE`, `VI`, `PAU`, ... |
+| `--since`, `--until` | Date range, `YYYY-MM-DD`. Defaults: the first day of price data, and today. |
+| `--min-stars` | Smallest tournament to keep, 1–3. 1 adds local events and MTGO Leagues (about twice as many tournaments). |
+| `--max-rank` | Keep decks that finished this place or better (default 8). `0` keeps every deck. |
+| `--dry-run` | List the tournaments and estimate the requests, then stop. |
+| `--max-requests` | Stop after this many requests. |
+| `--offline` | Use only pages already downloaded. |
+| `--user-agent` | Change the User-Agent sent with each request (default `mtg-price-analysis (personal project)`), e.g. to add contact details. |
+
+### Tables
+
+| Table | One row per |
+| --- | --- |
+| `raw_tournaments` | Tournament: name, date, format, stars, online or paper, player count when given |
+| `raw_decks` | Deck kept: its tournament, finish as shown (`1`, `3-4`, `5-8`; `rank_best` is the number) and archetype |
+| `raw_deck_cards` | Deck × section (`main` or `side`) × card name, with the quantity |
+| `mtgtop8_runs` | Run of the collector, with requests sent, rows added and why it stopped |
+
+Card names are kept as MTGTop8 gives them. To join them to `raw_cards`, match on `name`, `faceName` (front faces of double-faced cards), `asciiName` (names without accents) or `replace(name, ' // ', '/')` (split cards such as `Wear/Tear`); `CARD_NAME_KEYS` in the script is that join. In a test run, every collected name matched.
+
+Tournament data: [MTGTop8](https://www.mtgtop8.com). Magic: The Gathering card names are the property of Wizards of the Coast.
+
+## Tests
 
 ```bash
 python -m pytest
 ```
 
-The tests use small files in MTGJSON's format, so they don't download anything.
+The tests use small files in MTGJSON's and MTGTop8's formats, so they don't download anything or wait.

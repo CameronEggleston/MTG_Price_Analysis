@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS load_runs (
 
 def connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(db_path)
+    con = sqlite3.connect(db_path, timeout=300)   # wait for e.g. collect_mtgtop8.py rather than failing
     con.execute("PRAGMA journal_mode = WAL")
     con.execute("PRAGMA synchronous = NORMAL")
     con.executescript(SCHEMA)

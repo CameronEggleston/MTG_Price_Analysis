@@ -42,7 +42,7 @@ python collect_mtgtop8.py --dry-run   # list the tournaments and estimate the re
 python collect_mtgtop8.py             # collect them
 ```
 
-By default it collects Modern tournaments of 2 stars or more on MTGTop8's 1–3 star scale (Challenges, qualifiers and bigger), the top 8 decks of each, from the first day of the price data to today. That is about 240 tournaments and 2,000 requests, which takes about 3 hours: run it once and leave it. If it stops partway, run it again; it carries on from where it got to.
+By default it collects Modern tournaments of 2 stars or more on MTGTop8's 1–3 star scale (Challenges, qualifiers and bigger), the top 8 decks of each, from the first day of the price data to today. That is about 240 tournaments and 2,000 requests, which takes about 3 hours: run it once and leave it. If it stops partway, run it again; it carries on from where it got to. You can query the database, or open it in Tableau, while it runs; if `load_mtgjson.py` is writing at the same time, each waits for the other.
 
 ### Collecting politely
 

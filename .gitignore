@@ -1,0 +1,14 @@
+# downloaded MTGJSON files and the SQLite database (rebuilt by load_mtgjson.py)
+data/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
